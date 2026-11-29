@@ -1,0 +1,370 @@
+
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stable Life</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17221b;color:#f1f4ed;font-family:Arial}
+header{padding:18px;background:#293f30;text-align:center}
+header h1{margin:0;letter-spacing:3px}
+.stats{display:flex;justify-content:space-around;padding:14px;background:#202d24}
+nav{display:flex;overflow:auto;gap:7px;padding:10px;background:#19271e}
+button{border:0;border-radius:8px;padding:11px;background:#537a5a;color:white;font-weight:bold}
+nav button{white-space:nowrap}
+main{padding:14px;max-width:750px;margin:auto}
+.panel{background:#26352b;border:1px solid #405543;border-radius:13px;padding:14px;margin-bottom:14px}
+h2{color:#c9e3c8}
+h3{margin-bottom:5px}
+.viewer{width:100%;height:260px;background:linear-gradient(#b6c9ad,#81987b);border-radius:10px;overflow:hidden;position:relative}
+.viewer canvas{display:block;width:100%;height:100%}
+.horseinfo{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.small{color:#b8c9b8;font-size:13px}
+button:disabled{opacity:.4}
+.bar{height:9px;background:#111;border-radius:9px;margin:6px 0 12px}
+.fill{height:100%;background:#8dbd83;border-radius:9px}
+.card{padding:12px 0;border-bottom:1px solid #455448}
+input{padding:10px;background:#17221b;color:white;border:1px solid #607561;border-radius:7px}
+</style>
+</head>
+<body>
+<header>
+<h1>STABLE LIFE</h1>
+<p>Your horses. Your stable. Your story.</p>
+</header>
+<div class="stats">
+<span>💰 <b id="money">1400</b> kr</span>
+<span>🐴 <b id="horses">2</b></span>
+<span>🏠 <b id="boxes">2/5</b></span>
+</div>
+<nav>
+<button onclick="page('home')">Home</button>
+<button onclick="page('stable')">My stable</button>
+<button onclick="page('horses')">My horses</button>
+<button onclick="page('shop')">Horse market</button>
+<button onclick="page('history')">History</button>
+</nav>
+<main id="app"></main>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const start={
+money:1400,day:1,boxes:5,
+horses:[
+{id:1,name:"Midnight",breed:"Shetlandsponni",color:"#17191b",coat:"Black",age:8,energy:90,hunger:90,clean:85,fitness:30},
+{id:2,name:"Bruno",breed:"Welsh Cob",color:"#754329",coat:"Brown",age:7,energy:90,hunger:90,clean:85,fitness:40}
+],
+history:["You opened your own stable!"]
+};
+
+let game;
+try {
+game=JSON.parse(localStorage.getItem("stableLife"))||start;
+}catch(e){game=structuredClone(start)}
+
+function save(){
+localStorage.setItem("stableLife",JSON.stringify(game));
+stats();
+}
+function stats(){
+document.getElementById("money").textContent=game.money;
+document.getElementById("horses").textContent=game.horses.length;
+document.getElementById("boxes").textContent=game.horses.length+"/"+game.boxes;
+}
+function log(t){
+game.history.unshift("Day "+game.day+": "+t);
+save();
+}
+
+let scene,camera,renderer,horseGroup,animationId;
+function makeHorse(color){
+const group=new THREE.Group();
+const coat=new THREE.MeshStandardMaterial({color});
+const dark=new THREE.MeshStandardMaterial({color:0x24201d});
+const hoof=new THREE.MeshStandardMaterial({color:0x282321});
+const mane=new THREE.MeshStandardMaterial({color:0x191714});
+
+function part(geometry,material,x,y,z,sx=1,sy=1,sz=1){
+const m=new THREE.Mesh(geometry,material);
+m.position.set(x,y,z);
+m.scale.set(sx,sy,sz);
+m.castShadow=true;
+group.add(m);
+return m;
+}
+const sphere=new THREE.SphereGeometry(1,16,12);
+
+// Body
+part(sphere,coat,0,1.15,0,0.85,0.43,0.35);
+// Chest and rump
+part(sphere,coat,-0.52,1.18,0,0.4,0.48,0.37);
+part(sphere,coat,0.52,1.17,0,0.42,0.46,0.37);
+
+// Neck
+const neck=part(sphere,coat,-0.65,1.65,0,0.27,0.68,0.25);
+neck.rotation.z=0.35;
+
+// Head
+const head=part(sphere,-1 ? coat : coat,-0.91,2.12,0,0.23,0.42,0.21);
+head.rotation.z=-0.25;
+part(sphere,coat,-1.02,1.84,0,0.22,0.23,0.19);
+
+// Muzzle
+part(sphere,dark,-1.1,1.8,0,0.13,0.12,0.16);
+
+// Ears
+for(let z of [-0.11,0.11]){
+const ear=part(new THREE.ConeGeometry(0.075,0.3,8),mane,-0.84,2.53,z);
+ear.rotation.z=-0.15;
+}
+// Eyes
+for(let z of [-0.195,0.195]){
+part(sphere,dark,-1,2.19,z,0.045,0.045,0.025);
+}
+
+// Mane
+part(sphere,mane,-0.67,2.05,0,0.13,0.4,0.23);
+
+// Tail
+const tail=part(sphere,mane,0.91,1.18,0,0.15,0.48,0.14);
+tail.rotation.z=-0.3;
+
+// Four legs
+for(let x of [-0.53,0.48]){
+for(let z of [-0.22,0.22]){
+part(sphere,coat,x,0.65,z,0.115,0.49,0.105);
+part(sphere,coat,x-0.04,0.25,z,0.09,0.3,0.09);
+part(sphere,hoof,x-0.05,0.08,z,0.13,0.1,0.13);
+}
+}
+group.scale.setScalar(1);
+return group;
+}
+
+function makeWorld(horse){
+const el=document.getElementById("viewer");
+if(!el)return;
+if(animationId)cancelAnimationFrame(animationId);
+if(renderer){renderer.dispose();renderer=null;}
+scene=new THREE.Scene();
+scene.background=new THREE.Color(0xb5c9aa);
+camera=new THREE.PerspectiveCamera(40,el.clientWidth/el.clientHeight,0.1,100);
+camera.position.set(3.8,2.7,5);
+camera.lookAt(0,1.2,0);
+
+renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(el.clientWidth,el.clientHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+el.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x68765d,2));
+const light=new THREE.DirectionalLight(0xffffff,2.5);
+light.position.set(3,7,4);
+light.castShadow=true;
+scene.add(light);
+
+const floor=new THREE.Mesh(
+new THREE.PlaneGeometry(30,30),
+new THREE.MeshStandardMaterial({color:0x829b70})
+);
+floor.rotation.x=-Math.PI/2;
+floor.receiveShadow=true;
+scene.add(floor);
+
+horseGroup=makeHorse(horse.color);
+scene.add(horseGroup);
+
+const grid=new THREE.GridHelper(15,15,0x708667,0x708667);
+grid.position.y=0.01;
+scene.add(grid);
+
+let dragging=false,lastX=0;
+renderer.domElement.onpointerdown=e=>{
+dragging=true;lastX=e.clientX;
+};
+renderer.domElement.onpointerup=()=>dragging=false;
+renderer.domElement.onpointermove=e=>{
+if(dragging){
+horseGroup.rotation.y+=(e.clientX-lastX)*0.012;
+lastX=e.clientX;
+}
+};
+function animate(){
+animationId=requestAnimationFrame(animate);
+horseGroup.position.y=Math.sin(Date.now()*0.002)*0.025;
+renderer.render(scene,camera);
+}
+animate();
+}
+
+function viewer(h){
+return `<div class="viewer" id="viewer"></div>
+<p class="small">Drag to rotate the horse 360°</p>`;
+}
+
+function page(p){
+const a=document.getElementById("app");
+if(p==="home"){
+a.innerHTML=`
+<div class="panel">
+<h2>Welcome to Stable Life!</h2>
+<p>Your own horse adventure starts here.</p>
+<h3>My stable</h3>
+<p>Day ${game.day} · ${game.horses.length} horses · ${game.money} kr</p>
+<button onclick="page('stable')">Enter stable</button>
+</div>
+<div class="panel">
+<h2>Recent activity</h2>
+${game.history.slice(0,3).map(x=>`<p class="small">${x}</p>`).join("")}
+</div>`;
+}
+if(p==="stable"){
+a.innerHTML=`
+<h2>My stable</h2>
+<div class="panel">
+<h3>Stable capacity</h3>
+<p>${game.horses.length} / ${game.boxes} boxes occupied</p>
+<p class="small">Empty boxes: ${game.boxes-game.horses.length}</p>
+<button onclick="buyBox()">Buy a box – 600 kr</button>
+</div>
+<div class="panel">
+<h3>My horses</h3>
+${game.horses.map(h=>`<div class="card">
+<b>${h.name}</b> · ${h.breed}
+<button onclick="openHorse(${h.id})">View horse</button>
+</div>`).join("")}
+</div>`;
+}
+if(p==="horses"){
+a.innerHTML=`<h2>My horses</h2>`+
+game.horses.map(h=>`
+<div class="panel">
+<h3>${h.name}</h3>
+${viewer(h)}
+<p>${h.breed} · ${h.coat} · ${h.age} years</p>
+<p>⚡ Energy: ${h.energy}%</p>
+<div class="bar"><div class="fill" style="width:${h.energy}%"></div></div>
+<p>🥕 Hunger: ${h.hunger}%</p>
+<div class="bar"><div class="fill" style="width:${h.hunger}%"></div></div>
+<p>🧽 Cleanliness: ${h.clean}%</p>
+<div class="bar"><div class="fill" style="width:${h.clean}%"></div></div>
+<button onclick="care(${h.id},'feed')">Feed</button>
+<button onclick="care(${h.id},'groom')">Groom</button>
+<button onclick="care(${h.id},'train')">Train</button>
+<button onclick="care(${h.id},'ride')">Ride</button>
+</div>`).join("");
+game.horses.forEach((h,i)=>{
+const el=document.querySelectorAll(".viewer")[i];
+if(el)makeWorld(h);
+});
+}
+if(p==="shop"){
+const offers=[
+{name:"Snowflake",breed:"Shetlandsponni",color:"#eeeeea",coat:"White",age:6,price:500},
+{name:"Coco",breed:"Welsh Cob",color:"#6c3b23",coat:"Dark brown",age:8,price:900},
+{name:"Storm",breed:"Fjord horse",color:"#b69b66",coat:"Dun",age:7,price:1100},
+{name:"Raven",breed:"Friesian",color:"#16191c",coat:"Black",age:6,price:1500},
+{name:"Goldie",breed:"Arabian",color:"#b58b51",coat:"Chestnut",age:5,price:1200}
+];
+window.offers=offers;
+a.innerHTML=`<h2>Horse market</h2><p class="small">See the horses before you buy them. Drag to rotate!</p>`+
+offers.map((h,i)=>`
+<div class="panel">
+<h3>${h.name}</h3>
+<div class="viewer" id="shop${i}"></div>
+<p>${h.breed} · ${h.coat} · ${h.age} years</p>
+<b>${h.price} kr</b><br><br>
+<button onclick="buyHorse(${i})" ${game.money<h.price||game.horses.length>=game.boxes?"disabled":""}>Buy horse</button>
+</div>`).join("");
+offers.forEach((h,i)=>makeShopWorld(h,i));
+}
+if(p==="history"){
+a.innerHTML=`<h2>Stable history</h2><div class="panel">`+
+game.history.map(x=>`<p class="card">${x}</p>`).join("")+
+`</div>`;
+}
+stats();
+}
+function makeShopWorld(h,i){
+const el=document.getElementById("shop"+i);
+if(!el)return;
+const old=renderer;
+const sc=new THREE.Scene();
+sc.background=new THREE.Color(0xb5c9aa);
+const cam=new THREE.PerspectiveCamera(40,el.clientWidth/el.clientHeight,.1,100);
+cam.position.set(3.8,2.7,5);cam.lookAt(0,1.2,0);
+const r=new THREE.WebGLRenderer({antialias:true});
+r.setSize(el.clientWidth,el.clientHeight);
+r.setPixelRatio(Math.min(devicePixelRatio,2));
+el.appendChild(r.domElement);
+sc.add(new THREE.HemisphereLight(0xffffff,0x68765d,2));
+const l=new THREE.DirectionalLight(0xffffff,2);
+l.position.set(3,7,4);sc.add(l);
+const f=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x829b70}));
+f.rotation.x=-Math.PI/2;sc.add(f);
+const model=makeHorse(h.color);sc.add(model);
+let drag=false,last=0;
+r.domElement.onpointerdown=e=>{drag=true;last=e.clientX};
+r.domElement.onpointerup=()=>drag=false;
+r.domElement.onpointermove=e=>{if(drag){model.rotation.y+=(e.clientX-last)*.012;last=e.clientX}};
+function loop(){if(!el.isConnected){r.dispose();return}requestAnimationFrame(loop);r.render(sc,cam)}
+loop();
+}
+function openHorse(id){
+page("horses");
+}
+function buyHorse(i){
+const h=offers[i];
+if(game.money<h.price||game.horses.length>=game.boxes)return;
+game.money-=h.price;
+game.horses.push({...h,id:Date.now(),energy:90,hunger:90,clean:85,fitness:30});
+log("You bought "+h.name+"!");
+page("horses");
+}
+function buyBox(){
+if(game.money<600){alert("Not enough money!");return}
+game.money-=600;game.boxes++;
+log("You bought a new stable box!");
+page("stable");
+}
+function care(id,type){
+const h=game.horses.find(x=>x.id===id);
+if(!h)return;
+if(type==="feed"){h.hunger=Math.min(100,h.hunger+25);log("You fed "+h.name)}
+if(type==="groom"){h.clean=Math.min(100,h.clean+25);log("You groomed "+h.name)}
+if(type==="train"||type==="ride"){
+if(h.energy<25){alert("Your horse needs rest!");return}
+h.energy-=25;h.fitness=Math.min(100,h.fitness+10);
+log(type==="ride"?"You rode "+h.name:"You trained "+h.name);
+}
+save();page("horses");
+}
+function reset(){if(confirm("Reset all progress?")){game=structuredClone(start);save();page("home")}}
+function unused(){}
+function nextDay(){
+game.day++;
+game.horses.forEach(h=>{
+h.energy=Math.min(100,h.energy+30);
+h.hunger=Math.max(0,h.hunger-15);
+h.clean=Math.max(0,h.clean-10);
+});
+log("A new day started!");
+page("home");
+}
+window.page=page;
+window.buyBox=buyBox;
+window.buyHorse=buyHorse;
+window.care=care;
+window.openHorse=openHorse;
+window.reset=reset;
+window.nextDay=nextDay;
+window.offers=[];
+stats();page("home");
+</script>
+</body>
+</html>
